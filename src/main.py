@@ -1,17 +1,18 @@
 import sys
 import cv2
-from PyQt5.QtWidgets import QDialog,QApplication, QLabel,QWidget, QVBoxLayout, QPushButton
+from PyQt5.QtWidgets import QDialog,QApplication, QLabel,QWidget, QVBoxLayout,QHBoxLayout, QPushButton, QTabWidget, QMainWindow
 from PyQt5.QtGui import QImage, QPixmap
 from PyQt5.QtCore import QTimer,Qt
+
+from screen_time_chart import ScreenTimeChartWidget
 
 class CameraWidget (QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Smart Screen")
-        self.resize(800,600)
+        # self.showFullScreen()
 
         self.label = QLabel(self)
-        
         layout = QVBoxLayout()
         layout.addWidget(self.label)
         self.setLayout(layout)
@@ -24,7 +25,6 @@ class CameraWidget (QWidget):
 
         self.screen_time = 0
         self.break_interval = 1
-
         self.track_timer = QTimer(self)
         self.track_timer.timeout.connect(self.increment_screen_time)
         self.track_timer.start(60000)
@@ -72,8 +72,28 @@ class CameraWidget (QWidget):
         self.cap.release()
         event.accept()
 
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Smart Screen")
+        self.showMaximized()
+        # self.tabs = QTabWidget()
+        # self.setCentralWidget(self.tabs)
+        
+        main_widget = QWidget()
+        h_layout = QHBoxLayout()
+        main_widget.setLayout(h_layout)
+
+        self.camera_section = CameraWidget()
+        h_layout.addWidget(self.camera_section,2)
+
+        self.chart_section = ScreenTimeChartWidget()
+        h_layout.addWidget(self.chart_section,1)
+
+        self.setCentralWidget(main_widget)
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    window = CameraWidget()
+    window = MainWindow()
     window.show()
     sys.exit(app.exec_())
