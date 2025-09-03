@@ -2,12 +2,11 @@ import sys
 import cv2
 import os
 import time
-import platform # Import platform to check OS
-from PyQt5.QtWidgets import QDialog, QApplication, QLabel, QWidget, QVBoxLayout, QPushButton, QMainWindow
+import platform 
+from PyQt5.QtWidgets import QDialog, QApplication, QLabel, QWidget, QVBoxLayout, QPushButton, QMainWindow, QComboBox
 from PyQt5.QtGui import QImage, QPixmap, QPainter
 from PyQt5.QtCore import QTimer, Qt
 
-# Assuming these files are in the same directory
 from screen_time_tracker import ScreenTimeTracker
 from screen_time_chart import ScreenTimeChartWidget
 from eye_closure_detector import EyeClosureDetector
@@ -17,7 +16,6 @@ def put_system_to_sleep():
     """
     Puts the system to sleep. This implementation is for Windows only.
     """
-    # This command is specific to Windows.
     if platform.system() == "Windows":
         os.system("rundll32.exe powrprof.dll,SetSuspendState 0,1,0")
     else:
@@ -30,15 +28,16 @@ class CameraWidget(QWidget):
         self.cap = cv2.VideoCapture(0)
         if not self.cap.isOpened():
             print("Error: Could not open camera.")
-            # You might want to display an error message in the UI here
             return
             
         self.setStyleSheet("background-color: black; border-radius: 20px;")
 
-        self.eye_closure_detector = EyeClosureDetector(closed_eye_threshold=6)
+        self.eye_closure_detector = EyeClosureDetector(closed_eye_threshold=16)
+        
         self.fatigue_alert_shown = False
         self.last_fatigue_alert_time = 0
-        self.alert_cooldown = 30  # seconds cooldown between fatigue alerts
+        self.alert_cooldown = 30
+        self.fatigue_monitoring_enabled = True
 
         self.label = QLabel(self)
         self.label.setFixedSize(320, 240)
@@ -49,36 +48,35 @@ class CameraWidget(QWidget):
 
         # --- Screen Time Tracking Logic ---
         self.screen_time_tracker = ScreenTimeTracker()
-        self.break_interval_minutes = 20 # Set a reasonable break interval (e.g., 20 minutes)
+        self.break_interval_minutes = 20
         self.time_since_last_break = 0
+        self.break_reminder_enabled = True # New state for break reminders
 
         self.tracking_timer = QTimer(self)
         self.tracking_timer.timeout.connect(self.update_tracking_and_reminders)
-        self.tracking_timer.start(60000) # 1 minute interval
+        self.tracking_timer.start(60000)
 
-        # --- Camera Frame Update Timer ---
         self.camera_timer = QTimer(self)
         self.camera_timer.timeout.connect(self.update_frame)
-        self.camera_timer.start(30) # Approx 33 FPS
+        self.camera_timer.start(30)
 
     def update_frame(self):
         ret, frame = self.cap.read()
         if ret:
-            eyes_open, is_fatigued = self.eye_closure_detector.process_frame(frame)
-            current_time = time.time()
+            if self.fatigue_monitoring_enabled:
+                eyes_open, is_fatigued = self.eye_closure_detector.process_frame(frame)
+                current_time = time.time()
 
-            if is_fatigued and not self.fatigue_alert_shown and (current_time - self.last_fatigue_alert_time) > self.alert_cooldown:
-                self.show_fatigue_reminder()
-                self.fatigue_alert_shown = True
-                self.last_fatigue_alert_time = current_time
+                if is_fatigued and not self.fatigue_alert_shown and (current_time - self.last_fatigue_alert_time) > self.alert_cooldown:
+                    self.show_fatigue_reminder()
+                    self.fatigue_alert_shown = True
+                    self.last_fatigue_alert_time = current_time
 
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             
-            # --- Aspect Ratio Resizing Logic ---
             label_width = self.label.width()
             label_height = self.label.height()
             frame_height, frame_width, _ = rgb_frame.shape
-
             aspect_ratio = frame_width / frame_height
             if label_width / label_height > aspect_ratio:
                 new_height = label_height
@@ -88,11 +86,8 @@ class CameraWidget(QWidget):
                 new_height = int(new_width / aspect_ratio)
 
             resized_frame = cv2.resize(rgb_frame, (new_width, new_height), interpolation=cv2.INTER_AREA)
-
-            # --- Displaying Frame in QLabel ---
             bytes_per_line = 3 * new_width
             qt_img = QImage(resized_frame.data, new_width, new_height, bytes_per_line, QImage.Format_RGB888)
-
             pixmap = QPixmap(label_width, label_height)
             pixmap.fill(Qt.black)
             painter = QPainter(pixmap)
@@ -100,25 +95,21 @@ class CameraWidget(QWidget):
             y_offset = (label_height - new_height) // 2
             painter.drawImage(x_offset, y_offset, qt_img)
             painter.end()
-
             self.label.setPixmap(pixmap)
 
     def update_tracking_and_reminders(self):
-        # 1. Increment screen time and save data
         self.screen_time_tracker.increment_screen_time()
-
-        # 2. Update the weekly chart
         weekly_screen_time = self.screen_time_tracker.get_weekly_data()
         parent = self.parent()
         if parent and hasattr(parent, 'chart_section'):
             parent.chart_section.update_from_dict(weekly_screen_time)
-        print("Updating chart with data:", weekly_screen_time)
-
-        # 3. Check for break reminder
-        self.time_since_last_break += 1
-        if self.time_since_last_break >= self.break_interval_minutes:
-            self.show_break_reminder()
-            self.time_since_last_break = 0 # Reset counter after showing reminder
+        
+        # Only check for breaks if the reminder is enabled
+        if self.break_reminder_enabled:
+            self.time_since_last_break += 1
+            if self.time_since_last_break >= self.break_interval_minutes:
+                self.show_break_reminder()
+                self.time_since_last_break = 0
     
     def show_break_reminder(self):
         dialog = QDialog(self)
@@ -126,24 +117,18 @@ class CameraWidget(QWidget):
         dialog.setWindowFlags(Qt.WindowStaysOnTopHint | Qt.Tool)
         dialog.setFixedSize(300, 150)
         dialog.setStyleSheet("background-color: #2c3e50; color: white;")
-
         layout = QVBoxLayout()
         label = QLabel("It's time for a break! Please rest your eyes.")
         label.setStyleSheet("color: white; font-size: 14px;")
         layout.addWidget(label)
-
         snooze_btn = QPushButton("Snooze (5 mins)")
         snooze_btn.setStyleSheet("color: white; background-color: #34495e; padding: 5px;")
         dismiss_btn = QPushButton("Dismiss")
         dismiss_btn.setStyleSheet("color: white; background-color: #c0392b; padding: 5px;")
-
         layout.addWidget(snooze_btn)
         layout.addWidget(dismiss_btn)
-
-        # Snooze functionality: Reset the break timer to 5 minutes before the interval
         snooze_btn.clicked.connect(lambda: self.snooze_break(dialog))
         dismiss_btn.clicked.connect(dialog.accept)
-
         dialog.setLayout(layout)
         dialog.exec_()
 
@@ -157,36 +142,40 @@ class CameraWidget(QWidget):
         dialog.setWindowFlags(Qt.WindowStaysOnTopHint | Qt.Tool)
         dialog.setFixedSize(300, 150)
         dialog.setStyleSheet("background-color: #2c3e50; color: white;")
-
         layout = QVBoxLayout()
         label = QLabel("Excessive eye closure detected!\nPlease take a break.")
         label.setStyleSheet("color: white; font-size: 14px;")
         layout.addWidget(label)
-        
         ok_btn = QPushButton("OK")
         ok_btn.setStyleSheet("color: white; background-color: #34495e; padding: 5px;")
         layout.addWidget(ok_btn)
         dialog.setLayout(layout)
-
-        timeout = 10000  # 10 seconds
+        timeout = 10000
         timer = QTimer(dialog)
         timer.setSingleShot(True)
-        
-        # Use a lambda to ensure put_system_to_sleep is called after the dialog is handled
         timer.timeout.connect(lambda: (dialog.reject(), put_system_to_sleep()))
-
         def accept_dialog():
             timer.stop()
             dialog.close()
             self.fatigue_alert_shown = False
-
         ok_btn.clicked.connect(accept_dialog)
-
         timer.start(timeout)
         dialog.show()
-
-        # Store a reference to the dialog to prevent it from being garbage collected
         self.current_fatigue_dialog = dialog
+    
+    def toggle_fatigue_monitoring(self):
+        self.fatigue_monitoring_enabled = not self.fatigue_monitoring_enabled
+        return self.fatigue_monitoring_enabled
+
+    def toggle_break_reminder(self):
+        self.break_reminder_enabled = not self.break_reminder_enabled
+        self.time_since_last_break = 0
+        return self.break_reminder_enabled
+
+    def set_break_interval(self, minutes):
+        self.break_interval_minutes = minutes
+        self.time_since_last_break = 0
+        print(f"Break interval set to {minutes} minutes.")
 
 
 class MainWindow(QMainWindow):
@@ -199,27 +188,106 @@ class MainWindow(QMainWindow):
         main_widget = QWidget()
         main_widget.setStyleSheet("background-color: black;")
         
-        # Using absolute positioning for simplicity as in the original code
         self.camera_section = CameraWidget(main_widget)
         self.camera_section.setFixedSize(480, 360)
         self.camera_section.move(40, 20)
 
         self.chart_section = ScreenTimeChartWidget(main_widget)
-        # --- MODIFIED: Increased the width of the chart ---
         self.chart_section.setFixedSize(900, 360) 
         self.chart_section.move(540, 20)
         
-        # Trigger the first chart update on startup
+        # --- Fatigue Monitor Button ---
+        self.fatigue_button = QPushButton("Sleep Monitor: ON", main_widget)
+        self.fatigue_button.setFixedSize(200, 40)
+        button_x = self.camera_section.x() + (self.camera_section.width() - self.fatigue_button.width()) // 2
+        button_y = self.camera_section.y() + self.camera_section.height() + 20
+        self.fatigue_button.move(button_x, button_y)
+        self.fatigue_button.clicked.connect(self.toggle_monitor_and_update_button)
+        self.update_fatigue_button_style()
+
+        # --- Break Reminder On/Off Button ---
+        self.reminder_button = QPushButton("Break Reminder: ON", main_widget)
+        self.reminder_button.setFixedSize(200, 40)
+        reminder_button_x = self.fatigue_button.x()
+        reminder_button_y = self.fatigue_button.y() + self.fatigue_button.height() + 10
+        self.reminder_button.move(reminder_button_x, reminder_button_y)
+        self.reminder_button.clicked.connect(self.toggle_reminder_and_update_button)
+
+        # --- Break Reminder Interval Dropdown ---
+        self.interval_label = QLabel("Reminder Interval:", main_widget)
+        self.interval_label.setStyleSheet("color: white; font-size: 14px;")
+        label_x = self.reminder_button.x()
+        label_y = self.reminder_button.y() + self.reminder_button.height() + 20
+        self.interval_label.move(label_x, label_y)
+        self.interval_label.setFixedSize(150, 20)
+
+        self.interval_dropdown = QComboBox(main_widget)
+        self.interval_dropdown.addItems(["20 minutes", "30 minutes", "45 minutes", "60 minutes"])
+        dropdown_x = label_x
+        dropdown_y = label_y + self.interval_label.height()
+        self.interval_dropdown.move(dropdown_x, dropdown_y)
+        self.interval_dropdown.setFixedSize(200, 30)
+        self.interval_dropdown.setStyleSheet("""
+            QComboBox { 
+                background-color: #34495e; color: white; padding-left: 10px; border-radius: 5px;
+            }
+            QComboBox::drop-down { border: none; }
+            QComboBox QAbstractItemView { background-color: #34495e; color: white; selection-background-color: #4a90e2; }
+        """)
+        default_index = self.interval_dropdown.findText(f"{self.camera_section.break_interval_minutes} minutes")
+        if default_index != -1:
+            self.interval_dropdown.setCurrentIndex(default_index)
+        self.interval_dropdown.currentIndexChanged.connect(self.on_interval_changed)
+        
+        self.update_reminder_button_style()
+
+        # --- Initial Chart Update ---
         initial_data = self.camera_section.screen_time_tracker.get_weekly_data()
         self.chart_section.update_from_dict(initial_data)
 
         self.setCentralWidget(main_widget)
 
+    def toggle_monitor_and_update_button(self):
+        self.camera_section.toggle_fatigue_monitoring()
+        self.update_fatigue_button_style()
+
+    def update_fatigue_button_style(self):
+        is_enabled = self.camera_section.fatigue_monitoring_enabled
+        if is_enabled:
+            self.fatigue_button.setText("Sleep Monitor: ON")
+            self.fatigue_button.setStyleSheet(
+                "background-color: #27ae60; color: white; font-weight: bold; border-radius: 5px;"
+            )
+        else:
+            self.fatigue_button.setText("Sleep Monitor: OFF")
+            self.fatigue_button.setStyleSheet(
+                "background-color: #c0392b; color: white; font-weight: bold; border-radius: 5px;"
+            )
+
+    def toggle_reminder_and_update_button(self):
+        self.camera_section.toggle_break_reminder()
+        self.update_reminder_button_style()
+
+    def update_reminder_button_style(self):
+        is_enabled = self.camera_section.break_reminder_enabled
+        self.interval_dropdown.setEnabled(is_enabled)
+        if is_enabled:
+            self.reminder_button.setText("Break Reminder: ON")
+            self.reminder_button.setStyleSheet(
+                "background-color: #27ae60; color: white; font-weight: bold; border-radius: 5px;"
+            )
+        else:
+            self.reminder_button.setText("Break Reminder: OFF")
+            self.reminder_button.setStyleSheet(
+                "background-color: #c0392b; color: white; font-weight: bold; border-radius: 5px;"
+            )
+
+    def on_interval_changed(self, index):
+        selected_text = self.interval_dropdown.itemText(index)
+        minutes = int(selected_text.split()[0])
+        self.camera_section.set_break_interval(minutes)
+
     def closeEvent(self, event):
-        """
-        This event is triggered when the main window is closed.
-        It ensures that the camera resource is properly released.
-        """
         print("Closing application and releasing camera...")
         if self.camera_section and self.camera_section.cap.isOpened():
             self.camera_section.cap.release()
@@ -231,3 +299,4 @@ if __name__ == "__main__":
     window = MainWindow()
     window.show()
     sys.exit(app.exec_())
+    

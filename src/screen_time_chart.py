@@ -29,10 +29,9 @@ class ScreenTimeChartWidget(QWidget):
         self.ax.clear()
         
         # --- UI Improvement: Nicer bar color and add border ---
-        bar_color = '#4a90e2' # A nice blue color
+        bar_color = '#4a90e2' 
         self.ax.bar(days, hours, color=bar_color, edgecolor='white', linewidth=0.5)
         
-        # --- UI Improvement: Styling for better readability ---
         self.ax.set_title('Weekly Screen Time (Hours)', color='white', fontsize=14, fontweight='bold')
         self.ax.set_ylabel('Hours', color='white', fontsize=10)
         
@@ -64,7 +63,6 @@ class ScreenTimeChartWidget(QWidget):
             date_str = day_date.strftime("%Y-%m-%d")
             day_name = day_date.strftime('%A')
             days.append(day_name)
-            # Convert minutes to hours for the chart
             hours.append(screen_time_data.get(date_str, 0) / 60.0)
             
         self.update_chart(days, hours)

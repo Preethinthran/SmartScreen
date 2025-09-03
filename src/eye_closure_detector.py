@@ -3,7 +3,7 @@ import mediapipe as mp
 import numpy as np
 
 class EyeClosureDetector:
-    def __init__(self,closed_eye_threshold = 6):
+    def __init__(self,closed_eye_threshold = 165):
         self.mp_face_mesh = mp.solutions.face_mesh
         self.face_mesh = self.mp_face_mesh.FaceMesh(max_num_faces=1)
         self.closed_eye_frames = 0
