@@ -32,6 +32,7 @@ class CameraWidget(QWidget):
             
         self.setStyleSheet("background-color: black; border-radius: 20px;")
 
+        # Eye closure detector with fatigue threshold
         self.eye_closure_detector = EyeClosureDetector(closed_eye_threshold=16)
         
         self.fatigue_alert_shown = False
@@ -50,7 +51,7 @@ class CameraWidget(QWidget):
         self.screen_time_tracker = ScreenTimeTracker()
         self.break_interval_minutes = 20
         self.time_since_last_break = 0
-        self.break_reminder_enabled = True # New state for break reminders
+        self.break_reminder_enabled = True
 
         # --- Auto-Brightness Logic ---
         self.auto_brightness_controller = AutoBrightnessController(
@@ -71,10 +72,12 @@ class CameraWidget(QWidget):
         ret, frame = self.cap.read()
         if ret:
             if self.fatigue_monitoring_enabled:
-                eyes_open, is_fatigued = self.eye_closure_detector.process_frame(frame)
+                # FIX: process_frame now returns 3 values
+                eyes_open, is_fatigued, person_present = self.eye_closure_detector.process_frame(frame)
                 current_time = time.time()
 
-                if is_fatigued and not self.fatigue_alert_shown and (current_time - self.last_fatigue_alert_time) > self.alert_cooldown:
+                # Treat "no person" same as fatigue
+                if (is_fatigued or not person_present) and not self.fatigue_alert_shown and (current_time - self.last_fatigue_alert_time) > self.alert_cooldown:
                     self.show_fatigue_reminder()
                     self.fatigue_alert_shown = True
                     self.last_fatigue_alert_time = current_time
@@ -150,7 +153,7 @@ class CameraWidget(QWidget):
         dialog.setFixedSize(300, 150)
         dialog.setStyleSheet("background-color: #2c3e50; color: white;")
         layout = QVBoxLayout()
-        label = QLabel("Excessive eye closure detected!\nPlease take a break.")
+        label = QLabel("Excessive eye closure OR no person detected!\nPlease take a break.")
         label.setStyleSheet("color: white; font-size: 14px;")
         layout.addWidget(label)
         ok_btn = QPushButton("OK")
@@ -330,15 +333,11 @@ class MainWindow(QMainWindow):
                 "background-color: #c0392b; color: white; font-weight: bold; border-radius: 5px;"
             )
 
-    # Removed sensitivity change handler as sensitivity control is no longer present
-
     def closeEvent(self, event):
         print("Closing application and releasing camera...")
         if self.camera_section:
-            # Stop auto-brightness controller
             if hasattr(self.camera_section, 'auto_brightness_controller'):
                 self.camera_section.auto_brightness_controller.stop_auto_brightness()
-            # Release camera
             if self.camera_section.cap.isOpened():
                 self.camera_section.cap.release()
         event.accept()
