@@ -23,12 +23,10 @@ class ScreenTimeTracker:
         try:
             with open(self.DATA_FILE, 'r') as f:
                 data = json.load(f)
-                print("---Succuessfully loaded data from Json",data)
+                #print("---Succuessfully loaded data from Json---",data)
                 return data
             
-        # --- CORRECTED: Catch specific errors instead of a general Exception ---
         except (FileNotFoundError, json.JSONDecodeError):
-            # If the file doesn't exist or is empty/corrupt, start with an empty dictionary
             print("---JSON file not found or invalid. Starting fresh.")
             return {}
         

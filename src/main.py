@@ -48,7 +48,7 @@ class CameraWidget(QWidget):
 
         # --- Screen Time Tracking Logic ---
         self.screen_time_tracker = ScreenTimeTracker()
-        self.break_interval_minutes = 20
+        self.break_interval_minutes = 1 #screentime reminder
         self.time_since_last_break = 0
         self.break_reminder_enabled = True # New state for break reminders
 
