@@ -6,10 +6,10 @@ import platform
 from PyQt5.QtWidgets import QDialog, QApplication, QLabel, QWidget, QVBoxLayout, QPushButton, QMainWindow, QComboBox
 from PyQt5.QtGui import QImage, QPixmap, QPainter
 from PyQt5.QtCore import QTimer, Qt
-
 from screen_time_tracker import ScreenTimeTracker
 from screen_time_chart import ScreenTimeChartWidget
 from eye_closure_detector import EyeClosureDetector
+from autobrightness_controller import AutoBrightnessController
 
 
 def put_system_to_sleep():
@@ -32,6 +32,7 @@ class CameraWidget(QWidget):
             
         self.setStyleSheet("background-color: black; border-radius: 20px;")
 
+        # Eye closure detector with fatigue threshold
         self.eye_closure_detector = EyeClosureDetector(closed_eye_threshold=16)
         
         self.fatigue_alert_shown = False
@@ -48,9 +49,16 @@ class CameraWidget(QWidget):
 
         # --- Screen Time Tracking Logic ---
         self.screen_time_tracker = ScreenTimeTracker()
-        self.break_interval_minutes = 1 #screentime reminder
+        self.break_interval_minutes = 20
         self.time_since_last_break = 0
-        self.break_reminder_enabled = True # New state for break reminders
+        self.break_reminder_enabled = True
+
+        # --- Auto-Brightness Logic ---
+        self.auto_brightness_controller = AutoBrightnessController(
+            camera_capture=self.cap, 
+            enabled=True
+        )
+        self.auto_brightness_enabled = True
 
         self.tracking_timer = QTimer(self)
         self.tracking_timer.timeout.connect(self.update_tracking_and_reminders)
@@ -64,10 +72,12 @@ class CameraWidget(QWidget):
         ret, frame = self.cap.read()
         if ret:
             if self.fatigue_monitoring_enabled:
-                eyes_open, is_fatigued = self.eye_closure_detector.process_frame(frame)
+                # FIX: process_frame now returns 3 values
+                eyes_open, is_fatigued, person_present = self.eye_closure_detector.process_frame(frame)
                 current_time = time.time()
 
-                if is_fatigued and not self.fatigue_alert_shown and (current_time - self.last_fatigue_alert_time) > self.alert_cooldown:
+                # Treat "no person" same as fatigue
+                if (is_fatigued or not person_present) and not self.fatigue_alert_shown and (current_time - self.last_fatigue_alert_time) > self.alert_cooldown:
                     self.show_fatigue_reminder()
                     self.fatigue_alert_shown = True
                     self.last_fatigue_alert_time = current_time
@@ -143,7 +153,7 @@ class CameraWidget(QWidget):
         dialog.setFixedSize(300, 150)
         dialog.setStyleSheet("background-color: #2c3e50; color: white;")
         layout = QVBoxLayout()
-        label = QLabel("Excessive eye closure detected!\nPlease take a break.")
+        label = QLabel("Excessive eye closure OR no person detected!\nPlease take a break.")
         label.setStyleSheet("color: white; font-size: 14px;")
         layout.addWidget(label)
         ok_btn = QPushButton("OK")
@@ -176,6 +186,11 @@ class CameraWidget(QWidget):
         self.break_interval_minutes = minutes
         self.time_since_last_break = 0
         print(f"Break interval set to {minutes} minutes.")
+
+    def toggle_auto_brightness(self):
+        """Toggle auto-brightness on/off."""
+        self.auto_brightness_enabled = self.auto_brightness_controller.toggle_auto_brightness()
+        return self.auto_brightness_enabled
 
 
 class MainWindow(QMainWindow):
@@ -222,7 +237,7 @@ class MainWindow(QMainWindow):
         self.interval_label.setFixedSize(150, 20)
 
         self.interval_dropdown = QComboBox(main_widget)
-        self.interval_dropdown.addItems(["20 minutes", "30 minutes", "45 minutes", "60 minutes"])
+        self.interval_dropdown.addItems(["2 minutes","20 minutes", "30 minutes", "45 minutes", "60 minutes"])
         dropdown_x = label_x
         dropdown_y = label_y + self.interval_label.height()
         self.interval_dropdown.move(dropdown_x, dropdown_y)
@@ -240,6 +255,17 @@ class MainWindow(QMainWindow):
         self.interval_dropdown.currentIndexChanged.connect(self.on_interval_changed)
         
         self.update_reminder_button_style()
+
+        # --- Auto-Brightness Controls ---
+        self.brightness_button = QPushButton("Auto-Brightness: ON", main_widget)
+        self.brightness_button.setFixedSize(200, 40)
+        brightness_button_x = self.interval_dropdown.x()
+        brightness_button_y = self.interval_dropdown.y() + self.interval_dropdown.height() + 20
+        self.brightness_button.move(brightness_button_x, brightness_button_y)
+        self.brightness_button.clicked.connect(self.toggle_brightness_and_update_button)
+
+        # Update brightness button style
+        self.update_brightness_button_style()
 
         # --- Initial Chart Update ---
         initial_data = self.camera_section.screen_time_tracker.get_weekly_data()
@@ -287,10 +313,33 @@ class MainWindow(QMainWindow):
         minutes = int(selected_text.split()[0])
         self.camera_section.set_break_interval(minutes)
 
+    def toggle_brightness_and_update_button(self):
+        """Toggle auto-brightness and update button appearance."""
+        self.camera_section.toggle_auto_brightness()
+        self.update_brightness_button_style()
+
+    def update_brightness_button_style(self):
+        """Update auto-brightness button appearance based on current state."""
+        is_enabled = self.camera_section.auto_brightness_enabled
+        
+        if is_enabled:
+            self.brightness_button.setText("Auto-Brightness: ON")
+            self.brightness_button.setStyleSheet(
+                "background-color: #27ae60; color: white; font-weight: bold; border-radius: 5px;"
+            )
+        else:
+            self.brightness_button.setText("Auto-Brightness: OFF")
+            self.brightness_button.setStyleSheet(
+                "background-color: #c0392b; color: white; font-weight: bold; border-radius: 5px;"
+            )
+
     def closeEvent(self, event):
         print("Closing application and releasing camera...")
-        if self.camera_section and self.camera_section.cap.isOpened():
-            self.camera_section.cap.release()
+        if self.camera_section:
+            if hasattr(self.camera_section, 'auto_brightness_controller'):
+                self.camera_section.auto_brightness_controller.stop_auto_brightness()
+            if self.camera_section.cap.isOpened():
+                self.camera_section.cap.release()
         event.accept()
 
 
@@ -299,4 +348,3 @@ if __name__ == "__main__":
     window = MainWindow()
     window.show()
     sys.exit(app.exec_())
-    
