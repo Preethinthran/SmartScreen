@@ -46,3 +46,4 @@ class ScreenTimeTracker:
             result[day] = self.screen_time_data.get(day, 0)
 
         return result
+    
