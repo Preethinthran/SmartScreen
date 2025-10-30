@@ -22,7 +22,7 @@ class Worker(QObject):
 
     def __init__(self):
         super().__init__()
-        self.eye_closure_detector = EyeClosureDetector(closed_eye_threshold=60)
+        self.eye_closure_detector = EyeClosureDetector(closed_eye_threshold=30)
         self.brightness_controller = AutoBrightnessController()
         self.gesture_controller = GestureController()
 
@@ -168,7 +168,7 @@ class MainWindow(QMainWindow):
         self.screen_time_timer.start(60000)
         
         self.chart_section = ScreenTimeChartWidget(main_widget)
-        self.chart_section.setFixedSize(900, 360)
+        self.chart_section.setFixedSize(900, 420)
         self.chart_section.move(540, 20)
         
         initial_data = self.screen_time_tracker.get_weekly_data()
@@ -176,8 +176,8 @@ class MainWindow(QMainWindow):
 
         # Instructions text box
         self.instructions_label = QLabel(main_widget)
-        self.instructions_label.setFixedSize(900, 300)
-        self.instructions_label.move(540, 390)
+        self.instructions_label.setFixedSize(900, 375)
+        self.instructions_label.move(540, 460)  # Positioned right below chart (chart ends at y=380, chart has ~20px padding)
         self.instructions_label.setStyleSheet("""
             QLabel {
                 background-color: #2c3e50;
@@ -192,9 +192,10 @@ class MainWindow(QMainWindow):
         """)
         self.instructions_label.setWordWrap(True)
         self.instructions_label.setAlignment(Qt.AlignTop)
+        self.instructions_label.setTextFormat(Qt.RichText)
         
         instructions_text = """
-<b style="font-size: 16px;">📱 SmartScreen Usage Guide</b><br><br>
+<b style="font-size: 16px;">SmartScreen Usage Guide</b><br><br>
 <b style="font-size: 15px;">🎮 Gesture Controls:</b><br>
 • <b>Left Hand:</b> Pinky up + thumb left/right = Previous/Next track<br>
 • <b>Right Hand:</b> Index+middle up (V-sign) + swipe up/down = Scroll<br>
@@ -205,6 +206,7 @@ class MainWindow(QMainWindow):
 • <b>Auto-Brightness:</b> Adjusts screen brightness based on ambient light<br>
 • <b>Break Reminder:</b> Regular eye care reminders (adjustable interval)<br>
 • <b>Screen Time:</b> Tracks daily usage and displays weekly chart<br><br>
+<b style="font-size: 15px;">⚠️ Fatigue Alert:</b> If no response to the fatigue alert within 10 seconds, the system will automatically go to sleep mode.<br><br>
 <b style="font-size: 15px;">💡 Tips:</b> Enable features using the control buttons. Gesture controls work best with good lighting and clear hand visibility.
         """
         self.instructions_label.setText(instructions_text)
@@ -228,27 +230,7 @@ class MainWindow(QMainWindow):
         controls_layout.addWidget(self.brightness_btn)
         controls_layout.addWidget(self.break_reminder_btn)
         
-        # --- Gesture Control Dropdown Button ---
-        self.gesture_btn = QToolButton()
-        self.gesture_btn.setText("Gesture Control: ON")
-        self.gesture_btn.setCheckable(True)
-        self.gesture_btn.setChecked(True)
-        self.gesture_btn.setPopupMode(QToolButton.InstantPopup)
-        
-        gesture_menu = QMenu(self)
-        self.volume_action = self.create_checkable_action("Volume Control", self.toggle_volume_gesture)
-        self.scroll_action = self.create_checkable_action("Scroll Control", self.toggle_scroll_gesture)
-        self.media_action = self.create_checkable_action("Media Control", self.toggle_media_gesture)
-        self.navigation_action = self.create_checkable_action("Navigation Control", self.toggle_navigation_gesture)
-        gesture_menu.addAction(self.volume_action)
-        gesture_menu.addAction(self.scroll_action)
-        gesture_menu.addAction(self.media_action)
-        gesture_menu.addAction(self.navigation_action)
-        self.gesture_btn.setMenu(gesture_menu)
-        controls_layout.addWidget(self.gesture_btn)
-        
-        controls_layout.addStretch()
-        
+        # Reminder Interval (moved up)
         interval_layout = QHBoxLayout()
         self.interval_label = QLabel("Reminder Interval:")
         self.interval_combo = QComboBox()
@@ -274,6 +256,27 @@ class MainWindow(QMainWindow):
         interval_layout.addWidget(self.interval_label)
         interval_layout.addWidget(self.interval_combo)
         controls_layout.addLayout(interval_layout)
+        
+        controls_layout.addStretch()
+        
+        # --- Gesture Control Dropdown Button (moved down) ---
+        self.gesture_btn = QToolButton()
+        self.gesture_btn.setText("Gesture Control: ON")
+        self.gesture_btn.setCheckable(True)
+        self.gesture_btn.setChecked(True)
+        self.gesture_btn.setPopupMode(QToolButton.InstantPopup)
+        
+        gesture_menu = QMenu(self)
+        self.volume_action = self.create_checkable_action("Volume Control", self.toggle_volume_gesture)
+        self.scroll_action = self.create_checkable_action("Scroll Control", self.toggle_scroll_gesture)
+        self.media_action = self.create_checkable_action("Media Control", self.toggle_media_gesture)
+        self.navigation_action = self.create_checkable_action("Navigation Control", self.toggle_navigation_gesture)
+        gesture_menu.addAction(self.volume_action)
+        gesture_menu.addAction(self.scroll_action)
+        gesture_menu.addAction(self.media_action)
+        gesture_menu.addAction(self.navigation_action)
+        self.gesture_btn.setMenu(gesture_menu)
+        controls_layout.addWidget(self.gesture_btn)
 
         controls_container.move(40, 380)
         self.connect_signals()

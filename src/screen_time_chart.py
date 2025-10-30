@@ -1,6 +1,7 @@
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
-from PyQt5.QtWidgets import QWidget, QVBoxLayout
+from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel
+from PyQt5.QtCore import Qt
 from matplotlib.ticker import MaxNLocator
 from datetime import datetime
 
@@ -11,6 +12,20 @@ from datetime import datetime
 class ScreenTimeChartWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
+        
+        # Week number label
+        self.week_label = QLabel()
+        self.week_label.setStyleSheet("""
+            QLabel {
+                color: white;
+                font-size: 16px;
+                font-weight: bold;
+                padding: 5px;
+                background-color: transparent;
+            }
+        """)
+        self.week_label.setAlignment(Qt.AlignCenter)
+        
         # Use the dark theme for better aesthetics
         plt.style.use('dark_background')
         self.figure, self.ax = plt.subplots()
@@ -21,6 +36,7 @@ class ScreenTimeChartWidget(QWidget):
         self.canvas.setStyleSheet("background-color:transparent;")
 
         layout = QVBoxLayout()
+        layout.addWidget(self.week_label)
         layout.addWidget(self.canvas)
         self.setLayout(layout)
 
@@ -55,6 +71,12 @@ class ScreenTimeChartWidget(QWidget):
         from datetime import date, timedelta
         today = date.today()
         start = today - timedelta(days=today.weekday())
+        
+        # Calculate week number
+        week_number = today.isocalendar()[1]
+        year = today.year
+        self.week_label.setText(f"Week {week_number}, {year}")
+        
         days = []
         hours = []
         for i in range(7):
